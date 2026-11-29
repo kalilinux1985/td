@@ -5,6 +5,7 @@ import { usePathname } from "next/navigation"
 import { Bell, House, Images, LogOut, Mail, SquareUser, UserCog, Users } from "lucide-react"
 
 import { UserAvatar } from "@/components/user-avatar"
+import { signOut } from "@/lib/actions/auth"
 import { Card, CardContent, CardFooter } from "@/components/ui/card"
 import { Separator } from "@/components/ui/separator"
 import { copyrightYear, currentUser, footerLinks, siteName } from "@/lib/data"
@@ -63,9 +64,13 @@ export function ProfileSidebar() {
           </nav>
         </CardContent>
         <CardFooter className="justify-center border-t py-3">
-          <Link href="/sign-in" className="flex items-center gap-2 text-sm text-brand-rose hover:underline">
+          <button
+            type="button"
+            onClick={() => void signOut()}
+            className="flex items-center gap-2 text-sm text-brand-rose hover:underline"
+          >
             <LogOut className="size-4" /> Log out
-          </Link>
+          </button>
         </CardFooter>
       </Card>
       <SidebarFooter />

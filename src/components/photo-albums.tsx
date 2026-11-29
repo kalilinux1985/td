@@ -80,7 +80,7 @@ function PhotoGrid({ photos }: { photos: string[] }) {
                   <LikeButton count={photoPost.likes} />
                   <ShareMenu postId={photoPost.id} count={photoPost.shares} />
                 </div>
-                <CommentSection initial={photoPost.commentList} />
+                <CommentSection initial={photoPost.commentList} me={null} />
               </div>
             </DialogContent>
           </Dialog>

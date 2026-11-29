@@ -1,50 +1,35 @@
 "use client"
 
-import { useState } from "react"
-import { Loader2 } from "lucide-react"
+import { useTransition } from "react"
+import { toast } from "sonner"
 
 import { PostCard } from "@/components/post-card"
 import { PostComposer } from "@/components/post-composer"
-import { Button } from "@/components/ui/button"
-import { currentUser, type Post } from "@/lib/data"
+import { createPost } from "@/lib/actions/social"
+import type { Post, User } from "@/lib/data"
 
-export function Feed({ initialPosts }: { initialPosts: Post[] }) {
-  const [posts, setPosts] = useState(initialPosts)
-  const [loading, setLoading] = useState(false)
+export function Feed({ posts, me }: { posts: (Post & { likedByMe?: boolean })[]; me: User | null }) {
+  const [, startTransition] = useTransition()
 
-  const addPost = (text: string) =>
-    setPosts((list) => [
-      {
-        id: crypto.randomUUID(),
-        author: currentUser,
-        time: "Just now",
-        text,
-        likes: 0,
-        comments: 0,
-        shares: 0,
-        commentList: [],
-      },
-      ...list,
-    ])
+  const addPost = (text: string) => {
+    if (!me) {
+      toast.error("Sign in to post.")
+      return
+    }
+    startTransition(async () => {
+      const result = await createPost(text)
+      if (result.error) toast.error(result.error)
+    })
+  }
 
   return (
     <div className="space-y-4">
-      <PostComposer onPost={addPost} />
-      {posts.map((post) => (
-        <PostCard key={post.id} post={post} />
-      ))}
-      <Button
-        variant="secondary"
-        className="w-full"
-        disabled={loading}
-        onClick={() => {
-          setLoading(true)
-          setTimeout(() => setLoading(false), 800)
-        }}
-      >
-        {loading ? <Loader2 className="animate-spin" /> : null}
-        {loading ? "Loading..." : "Load more"}
-      </Button>
+      <PostComposer onPost={addPost} me={me} />
+      {posts.length ? (
+        posts.map((post) => <PostCard key={post.id} post={post} me={me} />)
+      ) : (
+        <p className="py-10 text-center text-sm text-muted-foreground">No posts yet. Be the first to share something.</p>
+      )}
     </div>
   )
 }

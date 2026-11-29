@@ -7,7 +7,19 @@ The Taboo Toybox front end: a Next.js port of the original Bootstrap HTML templa
 - **shadcn/ui** (Radix base) in `src/components/ui`
 - **lucide-react** icons
 
-There is no backend or database yet. Every page reads placeholder content from `src/lib/data.ts`, and the interactive bits (posting, liking, commenting, sending messages, settings toggles) only keep state in the browser tab. The sign-in, sign-up and forgot-password forms are UI only and send nothing anywhere.
+The backend is [Supabase](https://supabase.com) (Postgres with row-level security, Auth and Storage).
+
+**Working now, saved to Supabase:** sign up, sign in, sign out, forgot password (sends the reset email), the feed, the profile's own posts, creating posts, post likes, comments on posts.
+
+**Still placeholder** (read from `src/lib/data.ts`, not saved yet): messaging, settings, profile editing, avatars and covers, photo albums, connections, activity, notifications, top buyers, the sidebar and header user details, the photo dialog's likes and comments, and comment likes and nested replies. Post images have a storage bucket but no upload UI yet.
+
+## Backend setup
+
+1. Copy `.env.example` to `.env.local` and set `NEXT_PUBLIC_SUPABASE_URL` and `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY` (the publishable key, `sb_publishable_...`). Never put the `service_role` or secret key in any `NEXT_PUBLIC_` variable, and never commit `.env.local`.
+2. Apply the schema in `supabase/migrations/` to the project. Migration `0001` creates the tables, row-level security policies, the signup trigger that creates `profiles` and `user_settings`, and the storage buckets `avatars`, `covers`, `post-images` (public read) and `photos` (private).
+3. Add `http://localhost:3000` (and your production URL) to the allowed redirect URLs under Supabase Auth settings. The reset email link has no reset-password page to land on yet.
+
+Auth is checked in `src/proxy.ts`. It refreshes the session cookie and sends signed-out visitors to `/sign-in`. Server reads live in `src/lib/social.ts`, and server actions in `src/lib/actions/`. Supabase clients are in `src/lib/supabase/`.
 
 ## Getting started
 
@@ -43,6 +55,8 @@ The marketplace navbar from `TopNavbar.html` / `activity-feed.html` is the site 
 - `src/app/(app)/` – pages with the site header and floating chat button
 - `src/app/(auth)/` – centered auth pages without the header
 - `src/components/` – shared pieces (post card, composer, sidebars, messenger, settings panels)
-- `src/lib/data.ts` – placeholder content; swap this for real data when a backend is added
+- `src/lib/data.ts` – placeholder content for the parts that are not wired to Supabase yet
+- `src/lib/social.ts`, `src/lib/actions/` – Supabase reads and mutations
+- `src/lib/database.types.ts` – database types (regenerate after schema changes)
 - `src/app/globals.css` – theme colors (dark, violet accent, from the old `custom.css`)
 - `public/images/` – images carried over from `assets/images`

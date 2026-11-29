@@ -39,6 +39,7 @@ import {
   SheetTitle,
   SheetTrigger,
 } from "@/components/ui/sheet"
+import { signOut } from "@/lib/actions/auth"
 import { categories, currentUser, siteName } from "@/lib/data"
 
 function SearchBox({ className }: { className?: string }) {
@@ -159,10 +160,8 @@ export function SiteHeader() {
                 </Link>
               </DropdownMenuItem>
               <DropdownMenuSeparator />
-              <DropdownMenuItem asChild>
-                <Link href="/sign-in">
-                  <LogOut /> Sign out
-                </Link>
+              <DropdownMenuItem onSelect={() => void signOut()}>
+                <LogOut /> Sign out
               </DropdownMenuItem>
             </DropdownMenuContent>
           </DropdownMenu>

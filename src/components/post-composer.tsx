@@ -16,7 +16,7 @@ import {
 } from "@/components/ui/dialog"
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select"
 import { Textarea } from "@/components/ui/textarea"
-import { currentUser } from "@/lib/data"
+import type { User } from "@/lib/data"
 
 const shortcuts = [
   { label: "Photo", icon: ImageIcon, className: "text-emerald-400" },
@@ -25,7 +25,7 @@ const shortcuts = [
   { label: "Feeling / Activity", icon: Smile, className: "text-amber-400" },
 ]
 
-export function PostComposer({ onPost }: { onPost: (text: string) => void }) {
+export function PostComposer({ onPost, me }: { onPost: (text: string) => void; me: User | null }) {
   const [open, setOpen] = useState(false)
   const [text, setText] = useState("")
 
@@ -42,7 +42,7 @@ export function PostComposer({ onPost }: { onPost: (text: string) => void }) {
       <Card className="py-4">
         <CardContent className="space-y-3">
           <div className="flex gap-3">
-            <UserAvatar name={currentUser.name} src={currentUser.avatar} className="size-9" />
+            <UserAvatar name={me?.name ?? "?"} src={me?.avatar} className="size-9" />
             <button
               onClick={() => setOpen(true)}
               className="flex-1 rounded-full bg-secondary px-4 text-left text-sm text-muted-foreground hover:bg-accent"
@@ -67,7 +67,7 @@ export function PostComposer({ onPost }: { onPost: (text: string) => void }) {
             <DialogDescription>Posts are kept in this browser tab until a backend is connected.</DialogDescription>
           </DialogHeader>
           <div className="flex gap-3">
-            <UserAvatar name={currentUser.name} src={currentUser.avatar} className="size-9" />
+            <UserAvatar name={me?.name ?? "?"} src={me?.avatar} className="size-9" />
             <Textarea
               autoFocus
               rows={4}

@@ -1,10 +1,8 @@
 "use client"
 
 import Link from "next/link"
-import { useRouter } from "next/navigation"
-import { useState } from "react"
-import { Info } from "lucide-react"
-import { toast } from "sonner"
+import { useActionState, useState } from "react"
+import { Info, Loader2 } from "lucide-react"
 
 import { PasswordInput } from "@/components/password-input"
 import { Button } from "@/components/ui/button"
@@ -14,10 +12,8 @@ import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
 import { RadioGroup, RadioGroupItem } from "@/components/ui/radio-group"
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip"
+import { requestPasswordReset, signIn, signUp } from "@/lib/actions/auth"
 import { cn } from "@/lib/utils"
-
-// These forms are UI only. Nothing is sent anywhere until a backend is chosen.
-const NOT_CONNECTED = "Accounts aren't connected to a backend yet."
 
 function AuthCard({ title, description, children }: { title: string; description: React.ReactNode; children: React.ReactNode }) {
   return (
@@ -29,6 +25,12 @@ function AuthCard({ title, description, children }: { title: string; description
       <CardContent>{children}</CardContent>
     </Card>
   )
+}
+
+function FormMessage({ error, message }: { error?: string; message?: string }) {
+  if (error) return <p role="alert" className="text-sm text-destructive">{error}</p>
+  if (message) return <p role="status" className="text-sm text-muted-foreground">{message}</p>
+  return null
 }
 
 function strength(password: string) {
@@ -58,8 +60,8 @@ function StrengthMeter({ password }: { password: string }) {
   )
 }
 
-export function SignInForm() {
-  const router = useRouter()
+export function SignInForm({ next = "/" }: { next?: string }) {
+  const [state, formAction, pending] = useActionState(signIn, undefined)
 
   return (
     <AuthCard
@@ -73,16 +75,10 @@ export function SignInForm() {
         </>
       }
     >
-      <form
-        className="space-y-4"
-        onSubmit={(e) => {
-          e.preventDefault()
-          toast.info(NOT_CONNECTED, { description: "Showing the demo feed instead." })
-          router.push("/")
-        }}
-      >
-        <Input type="email" placeholder="Enter email" aria-label="Email" autoComplete="email" required className="h-10" />
-        <PasswordInput placeholder="Enter password" aria-label="Password" autoComplete="current-password" required className="h-10" />
+      <form action={formAction} className="space-y-4">
+        <input type="hidden" name="next" value={next} />
+        <Input name="email" type="email" placeholder="Enter email" aria-label="Email" autoComplete="email" required className="h-10" />
+        <PasswordInput name="password" placeholder="Enter password" aria-label="Password" autoComplete="current-password" required className="h-10" />
         <div className="flex items-center justify-between gap-2 text-sm">
           <div className="flex items-center gap-2">
             <Checkbox id="remember" />
@@ -94,7 +90,9 @@ export function SignInForm() {
             Forgot password?
           </Link>
         </div>
-        <Button type="submit" size="lg" className="h-10 w-full">
+        <FormMessage error={state?.error} message={state?.message} />
+        <Button type="submit" size="lg" className="h-10 w-full" disabled={pending}>
+          {pending ? <Loader2 className="animate-spin" /> : null}
           Login
         </Button>
       </form>
@@ -105,6 +103,7 @@ export function SignInForm() {
 export function SignUpForm() {
   const [password, setPassword] = useState("")
   const [confirm, setConfirm] = useState("")
+  const [state, formAction, pending] = useActionState(signUp, undefined)
   const mismatch = confirm.length > 0 && confirm !== password
 
   return (
@@ -119,23 +118,14 @@ export function SignUpForm() {
         </>
       }
     >
-      <form
-        className="space-y-4"
-        onSubmit={(e) => {
-          e.preventDefault()
-          if (password !== confirm) {
-            toast.error("Passwords do not match")
-            return
-          }
-          toast.info(NOT_CONNECTED, { description: "Your details weren't saved." })
-        }}
-      >
-        <Input placeholder="Enter username" aria-label="Username" autoComplete="username" required className="h-10" />
-        <Input type="email" placeholder="Enter email" aria-label="Email" autoComplete="email" required className="h-10" />
+      <form action={formAction} className="space-y-4">
+        <Input name="username" placeholder="Enter username" aria-label="Username" autoComplete="username" required className="h-10" />
+        <Input name="email" type="email" placeholder="Enter email" aria-label="Email" autoComplete="email" required className="h-10" />
         <div className="space-y-2">
           <div className="flex items-center gap-2">
             <div className="flex-1">
               <PasswordInput
+                name="password"
                 placeholder="Enter new password"
                 aria-label="New password"
                 autoComplete="new-password"
@@ -156,6 +146,7 @@ export function SignUpForm() {
         </div>
         <div className="space-y-1">
           <PasswordInput
+            name="confirm"
             placeholder="Confirm password"
             aria-label="Confirm password"
             autoComplete="new-password"
@@ -186,7 +177,9 @@ export function SignUpForm() {
             Keep me signed in
           </Label>
         </div>
-        <Button type="submit" size="lg" className="h-10 w-full">
+        <FormMessage error={state?.error} message={state?.message} />
+        <Button type="submit" size="lg" className="h-10 w-full" disabled={pending || mismatch}>
+          {pending ? <Loader2 className="animate-spin" /> : null}
           Sign me up
         </Button>
       </form>
@@ -195,23 +188,21 @@ export function SignUpForm() {
 }
 
 export function ForgotPasswordForm() {
+  const [state, formAction, pending] = useActionState(requestPasswordReset, undefined)
+
   return (
     <AuthCard title="Forgot password?" description="Enter the email address associated with your account.">
-      <form
-        className="space-y-4"
-        onSubmit={(e) => {
-          e.preventDefault()
-          toast.info(NOT_CONNECTED, { description: "No reset email was sent." })
-        }}
-      >
-        <Input type="email" placeholder="Enter email" aria-label="Email" autoComplete="email" required className="h-10" />
+      <form action={formAction} className="space-y-4">
+        <Input name="email" type="email" placeholder="Enter email" aria-label="Email" autoComplete="email" required className="h-10" />
+        <FormMessage message={state?.message} />
         <p className="text-sm text-muted-foreground">
           Back to{" "}
           <Link href="/sign-in" className="text-primary hover:underline">
             Sign in
           </Link>
         </p>
-        <Button type="submit" size="lg" className="h-10 w-full">
+        <Button type="submit" size="lg" className="h-10 w-full" disabled={pending}>
+          {pending ? <Loader2 className="animate-spin" /> : null}
           Reset password
         </Button>
       </form>

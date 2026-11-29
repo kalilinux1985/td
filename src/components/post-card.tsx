@@ -2,7 +2,7 @@
 
 import Image from "next/image"
 import Link from "next/link"
-import { useState } from "react"
+import { useOptimistic, useState, useTransition } from "react"
 import { toast } from "sonner"
 import {
   Bookmark,
@@ -31,7 +31,8 @@ import {
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu"
 import { Textarea } from "@/components/ui/textarea"
-import { currentUser, type Comment, type Post, type Reply } from "@/lib/data"
+import { addComment, togglePostLike } from "@/lib/actions/social"
+import { type Comment, type Post, type Reply, type User } from "@/lib/data"
 import { cn } from "@/lib/utils"
 
 function CommentBubble({ comment, nested }: { comment: Reply; nested?: boolean }) {
@@ -147,37 +148,70 @@ export function ShareMenu({ postId, count }: { postId: string; count: number }) 
   )
 }
 
-export function LikeButton({ count }: { count: number }) {
-  const [liked, setLiked] = useState(false)
+// postId is omitted for demo content (photos) that has no backing record yet.
+export function LikeButton({ postId, count, liked: likedInitially = false }: { postId?: string; count: number; liked?: boolean }) {
+  const [liked, setLiked] = useState(likedInitially)
+  const [likes, setLikes] = useState(count)
+  const [, startTransition] = useTransition()
+
+  const toggle = () => {
+    const next = !liked
+    setLiked(next)
+    setLikes((n) => n + (next ? 1 : -1))
+    if (!postId) return
+    startTransition(async () => {
+      const result = await togglePostLike(postId, next)
+      if (result.error) {
+        setLiked(!next)
+        setLikes((n) => n + (next ? -1 : 1))
+        toast.error(result.error)
+      }
+    })
+  }
+
   return (
     <Button
       variant="ghost"
       size="sm"
       aria-pressed={liked}
-      onClick={() => setLiked((v) => !v)}
+      onClick={toggle}
       className={cn("text-muted-foreground", liked && "text-primary hover:text-primary")}
     >
-      <ThumbsUp className={cn(liked && "fill-current")} /> {liked ? "Liked" : "Like"} ({count + (liked ? 1 : 0)})
+      <ThumbsUp className={cn(liked && "fill-current")} /> {liked ? "Liked" : "Like"} ({likes})
     </Button>
   )
 }
 
-export function CommentSection({ initial }: { initial: Comment[] }) {
-  const [comments, setComments] = useState(initial)
+// postId is omitted for demo content (photos) that has no backing record yet.
+export function CommentSection({ postId, initial, me }: { postId?: string; initial: Comment[]; me: User | null }) {
+  const [comments, addOptimistic] = useOptimistic(initial, (list, draft: Comment) => [...list, draft])
   const [draft, setDraft] = useState("")
+  const [, startTransition] = useTransition()
 
   const submit = (e: React.FormEvent) => {
     e.preventDefault()
     const text = draft.trim()
     if (!text) return
-    setComments((list) => [{ id: crypto.randomUUID(), author: currentUser, time: "Just now", text }, ...list])
+    if (!postId) {
+      toast.info("Photo comments aren't saved yet.")
+      return
+    }
+    if (!me) {
+      toast.error("Sign in to comment.")
+      return
+    }
     setDraft("")
+    startTransition(async () => {
+      addOptimistic({ id: crypto.randomUUID(), author: me, time: "Just now", text })
+      const result = await addComment(postId, text)
+      if (result.error) toast.error(result.error)
+    })
   }
 
   return (
     <div className="space-y-4">
       <form onSubmit={submit} className="flex items-start gap-2.5">
-        <UserAvatar name={currentUser.name} src={currentUser.avatar} className="size-8" />
+        <UserAvatar name={me?.name ?? "?"} src={me?.avatar} className="size-8" />
         <div className="relative flex-1">
           <Textarea
             value={draft}
@@ -223,7 +257,7 @@ export function PostAuthor({ post }: { post: Post }) {
   )
 }
 
-export function PostCard({ post }: { post: Post }) {
+export function PostCard({ post, me }: { post: Post & { likedByMe?: boolean }; me: User | null }) {
   return (
     <Card className="gap-0 py-0">
       <CardHeader className="flex flex-row items-center justify-between gap-2 py-4">
@@ -252,7 +286,7 @@ export function PostCard({ post }: { post: Post }) {
           </Link>
         ) : null}
         <div className="flex items-center gap-1 border-y py-1">
-          <LikeButton count={post.likes} />
+          <LikeButton postId={post.id} count={post.likes} liked={!!post.likedByMe} />
           <Button variant="ghost" size="sm" className="text-muted-foreground" asChild>
             <Link href={`/posts/${post.id}`}>
               <MessageCircle /> Comments ({post.comments})
@@ -262,7 +296,7 @@ export function PostCard({ post }: { post: Post }) {
         </div>
       </CardContent>
       <CardFooter className="block border-t-0 bg-transparent pt-1 pb-4">
-        <CommentSection initial={post.commentList} />
+        <CommentSection postId={post.id} initial={post.commentList} me={me} />
       </CardFooter>
     </Card>
   )
