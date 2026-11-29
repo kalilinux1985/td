@@ -7,18 +7,24 @@ import { PostCard } from "@/components/post-card"
 import { PostComposer } from "@/components/post-composer"
 import { createPost } from "@/lib/actions/social"
 import type { Post, User } from "@/lib/data"
+import { uploadImage } from "@/lib/upload"
 
 export function Feed({ posts, me }: { posts: (Post & { likedByMe?: boolean })[]; me: User | null }) {
   const [, startTransition] = useTransition()
 
-  const addPost = (text: string) => {
+  const addPost = (text: string, image?: File) => {
     if (!me) {
       toast.error("Sign in to post.")
       return
     }
     startTransition(async () => {
-      const result = await createPost(text)
-      if (result.error) toast.error(result.error)
+      try {
+        const imagePath = image ? await uploadImage("post-images", image) : undefined
+        const result = await createPost(text, undefined, imagePath)
+        if (result.error) toast.error(result.error)
+      } catch (err) {
+        toast.error(err instanceof Error ? err.message : "Couldn't publish your post.")
+      }
     })
   }
 

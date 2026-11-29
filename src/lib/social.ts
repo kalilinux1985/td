@@ -106,17 +106,25 @@ export async function getCurrentUserId() {
   return data.user?.id
 }
 
-export async function getCurrentProfile(): Promise<User | null> {
+export type CurrentProfile = User & { username: string; bio: string; location: string; coverPath: string | null }
+
+export async function getCurrentProfile(): Promise<CurrentProfile | null> {
   const supabase = await createClient()
   const { data: auth } = await supabase.auth.getUser()
   if (!auth.user) return null
   const { data, error } = await supabase
     .from("profiles")
-    .select("id, username, full_name, title, avatar_path")
+    .select("id, username, full_name, title, avatar_path, bio, location, cover_path")
     .eq("id", auth.user.id)
     .single()
   if (error) throw error
-  return toUser(data)
+  return {
+    ...toUser(data),
+    username: data.username,
+    bio: data.bio,
+    location: data.location,
+    coverPath: data.cover_path,
+  }
 }
 
 export async function getFeed({ limit = 20, authorId }: { limit?: number; authorId?: string } = {}): Promise<Post[]> {

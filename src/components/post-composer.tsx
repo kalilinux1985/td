@@ -1,7 +1,7 @@
 "use client"
 
-import { useState } from "react"
-import { CalendarDays, Clapperboard, Image as ImageIcon, MapPin, Smile, Tag, Video } from "lucide-react"
+import { useEffect, useMemo, useRef, useState } from "react"
+import { CalendarDays, Clapperboard, Image as ImageIcon, MapPin, Smile, Tag, Video, X } from "lucide-react"
 
 import { UserAvatar } from "@/components/user-avatar"
 import { Button } from "@/components/ui/button"
@@ -25,15 +25,26 @@ const shortcuts = [
   { label: "Feeling / Activity", icon: Smile, className: "text-amber-400" },
 ]
 
-export function PostComposer({ onPost, me }: { onPost: (text: string) => void; me: User | null }) {
+export function PostComposer({ onPost, me }: { onPost: (text: string, image?: File) => void; me: User | null }) {
   const [open, setOpen] = useState(false)
   const [text, setText] = useState("")
+  const [image, setImage] = useState<File | null>(null)
+  const fileRef = useRef<HTMLInputElement>(null)
+
+  // Object URL for the chosen image; revoked when it changes or the composer unmounts.
+  const preview = useMemo(() => (image ? URL.createObjectURL(image) : null), [image])
+  useEffect(() => {
+    return () => {
+      if (preview) URL.revokeObjectURL(preview)
+    }
+  }, [preview])
 
   const publish = () => {
     const value = text.trim()
     if (!value) return
-    onPost(value)
+    onPost(value, image ?? undefined)
     setText("")
+    setImage(null)
     setOpen(false)
   }
 
@@ -64,7 +75,7 @@ export function PostComposer({ onPost, me }: { onPost: (text: string) => void; m
         <DialogContent className="sm:max-w-lg">
           <DialogHeader>
             <DialogTitle>Create post</DialogTitle>
-            <DialogDescription>Posts are kept in this browser tab until a backend is connected.</DialogDescription>
+            <DialogDescription>Your post is saved to your account.</DialogDescription>
           </DialogHeader>
           <div className="flex gap-3">
             <UserAvatar name={me?.name ?? "?"} src={me?.avatar} className="size-9" />
@@ -78,9 +89,36 @@ export function PostComposer({ onPost, me }: { onPost: (text: string) => void; m
               className="resize-none"
             />
           </div>
+          {preview ? (
+            <div className="relative overflow-hidden rounded-lg">
+              {/* Local preview of a file the user just picked; not a remote image. */}
+              {/* eslint-disable-next-line @next/next/no-img-element */}
+              <img src={preview} alt="Selected image preview" className="max-h-64 w-full object-cover" />
+              <Button
+                variant="secondary"
+                size="icon-sm"
+                className="absolute top-2 right-2"
+                aria-label="Remove image"
+                onClick={() => setImage(null)}
+              >
+                <X />
+              </Button>
+            </div>
+          ) : null}
+          <input
+            ref={fileRef}
+            type="file"
+            accept="image/png,image/jpeg,image/webp,image/gif"
+            className="sr-only"
+            aria-label="Choose an image"
+            onChange={(e) => setImage(e.target.files?.[0] ?? null)}
+          />
           <div className="flex flex-wrap gap-1">
-            {[ImageIcon, Clapperboard, CalendarDays, Smile, MapPin, Tag].map((Icon, i) => (
-              <Button key={i} variant="secondary" size="icon-sm" aria-label="Add attachment">
+            <Button variant="secondary" size="icon-sm" aria-label="Add photo" onClick={() => fileRef.current?.click()}>
+              <ImageIcon />
+            </Button>
+            {[Clapperboard, CalendarDays, Smile, MapPin, Tag].map((Icon, i) => (
+              <Button key={i} variant="secondary" size="icon-sm" aria-label="Add attachment" disabled>
                 <Icon />
               </Button>
             ))}
@@ -98,7 +136,7 @@ export function PostComposer({ onPost, me }: { onPost: (text: string) => void; m
               </SelectContent>
             </Select>
             <div className="flex gap-2">
-              <Button variant="destructive">
+              <Button variant="destructive" disabled>
                 <Video /> Live video
               </Button>
               <Button onClick={publish} disabled={!text.trim()}>

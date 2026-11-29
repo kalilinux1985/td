@@ -1,8 +1,10 @@
 import type { Metadata } from "next"
+import { Suspense } from "react"
 
 import { MobileSidebar } from "@/components/mobile-sidebar"
 import { PhotoAlbums } from "@/components/photo-albums"
 import { ProfileSidebar } from "@/components/profile-sidebar"
+import { getPhotos } from "@/lib/photos"
 
 export const metadata: Metadata = { title: "Photos" }
 
@@ -16,8 +18,15 @@ export default function AlbumsPage() {
       </div>
       <div className="space-y-4 lg:col-span-9">
         <MobileSidebar />
-        <PhotoAlbums />
+        <Suspense>
+          <AlbumContent />
+        </Suspense>
       </div>
     </div>
   )
+}
+
+async function AlbumContent() {
+  const photos = await getPhotos()
+  return <PhotoAlbums photos={photos} />
 }

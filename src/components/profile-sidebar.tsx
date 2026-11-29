@@ -8,7 +8,8 @@ import { UserAvatar } from "@/components/user-avatar"
 import { signOut } from "@/lib/actions/auth"
 import { Card, CardContent, CardFooter } from "@/components/ui/card"
 import { Separator } from "@/components/ui/separator"
-import { copyrightYear, currentUser, footerLinks, siteName } from "@/lib/data"
+import { useCurrentUser } from "@/components/current-user"
+import { copyrightYear, footerLinks, siteName } from "@/lib/data"
 import { cn } from "@/lib/utils"
 
 const nav = [
@@ -23,29 +24,23 @@ const nav = [
 
 export function ProfileSidebar() {
   const pathname = usePathname()
+  const me = useCurrentUser()
+  const name = me?.name ?? "Guest"
 
   return (
     <aside className="space-y-4">
       <Card className="gap-0 py-0">
         <CardContent className="p-5 text-center">
           <Link href="/profile" className="inline-block">
-            <UserAvatar name={currentUser.name} src={currentUser.avatar} className="size-16 rounded-xl *:rounded-xl" />
+            <UserAvatar name={name} src={me?.avatar} className="size-16 rounded-xl *:rounded-xl" />
           </Link>
           <h2 className="mt-3 font-semibold">
             <Link href="/profile" className="hover:text-primary">
-              {currentUser.name}
+              {name}
             </Link>
           </h2>
-          <p className="text-xs text-muted-foreground">{currentUser.title}</p>
-          <p className="mt-3 text-sm text-muted-foreground">{currentUser.bio}</p>
-          <div className="mt-4 grid grid-cols-3 divide-x divide-border">
-            {currentUser.stats.map((stat) => (
-              <div key={stat.label}>
-                <p className="font-semibold">{stat.value}</p>
-                <p className="text-xs text-muted-foreground">{stat.label}</p>
-              </div>
-            ))}
-          </div>
+          <p className="text-xs text-muted-foreground">{me?.title}</p>
+          <p className="mt-3 text-sm text-muted-foreground">{me?.bio}</p>
           <Separator className="my-4" />
           <nav className="grid gap-0.5 text-left">
             {nav.map(({ href, label, icon: Icon }) => (

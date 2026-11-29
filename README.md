@@ -9,14 +9,14 @@ The Taboo Toybox front end: a Next.js port of the original Bootstrap HTML templa
 
 The backend is [Supabase](https://supabase.com) (Postgres with row-level security, Auth and Storage).
 
-**Working now, saved to Supabase:** sign up, sign in, sign out, forgot password (sends the reset email), the feed, the profile's own posts, creating posts, post likes, comments on posts.
+**Saved to Supabase:** sign up, sign in, sign out, forgot password (sends the reset email), the feed, the profile's own posts, creating posts with an optional image, post likes, comments, direct messages (start a chat by username, send, read state), account settings (names, username, phone, birthday, overview, password), notification and messaging preferences, profile picture and cover photo, and private photo albums (upload, delete, make profile picture or cover).
 
-**Still placeholder** (read from `src/lib/data.ts`, not saved yet): messaging, settings, profile editing, avatars and covers, photo albums, connections, activity, notifications, top buyers, the sidebar and header user details, the photo dialog's likes and comments, and comment likes and nested replies. Post images have a storage bucket but no upload UI yet.
+**Still placeholder** (read from `src/lib/data.ts`, not saved yet): the profile's About, Connections and Activity pages and the profile aside (experience, friends, interests), the navigation categories, the top buyers panel, notifications, comment likes and nested replies, post sharing, "Load more", the call buttons and the emoji and attach buttons in chats, the close-account and log-out-of-other-sessions actions, and the privacy action rows. Sign-up's account type isn't stored, and email changes aren't available yet. Chats don't update live; the messenger polls every 15 seconds.
 
 ## Backend setup
 
 1. Copy `.env.example` to `.env.local` and set `NEXT_PUBLIC_SUPABASE_URL` and `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY` (the publishable key, `sb_publishable_...`). Never put the `service_role` or secret key in any `NEXT_PUBLIC_` variable, and never commit `.env.local`.
-2. Apply the schema in `supabase/migrations/` to the project. Migration `0001` creates the tables, row-level security policies, the signup trigger that creates `profiles` and `user_settings`, and the storage buckets `avatars`, `covers`, `post-images` (public read) and `photos` (private).
+2. Apply the schema in `supabase/migrations/` to the project. Uploads go straight from the browser to Storage, so the bucket policies in the migration must be in place. Migration `0001` creates the tables, row-level security policies, the signup trigger that creates `profiles` and `user_settings`, and the storage buckets `avatars`, `covers`, `post-images` (public read) and `photos` (private).
 3. Add `http://localhost:3000` (and your production URL) to the allowed redirect URLs under Supabase Auth settings. The reset email link has no reset-password page to land on yet.
 
 Auth is checked in `src/proxy.ts`. It refreshes the session cookie and sends signed-out visitors to `/sign-in`. Server reads live in `src/lib/social.ts`, and server actions in `src/lib/actions/`. Supabase clients are in `src/lib/supabase/`.

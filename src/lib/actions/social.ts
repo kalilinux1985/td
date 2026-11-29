@@ -12,18 +12,22 @@ async function requireUserId() {
   return { supabase, userId: data.user?.id }
 }
 
-export async function createPost(body: string, title?: string): Promise<Result> {
+export async function createPost(body: string, title?: string, imagePath?: string): Promise<Result> {
   const text = body.trim()
   if (!text || text.length > 5000) return { error: "Posts need between 1 and 5000 characters." }
   if (title && title.length > 200) return { error: "Titles can be at most 200 characters." }
 
   const { supabase, userId } = await requireUserId()
   if (!userId) return { error: "Sign in to post." }
+  // Only accept an image from the author's own folder in post-images.
+  const ownImage = imagePath?.startsWith(`${userId}/`) && /^[A-Za-z0-9_-]+\/[A-Za-z0-9_.-]+$/.test(imagePath) && !imagePath.includes("..")
+  if (imagePath && !ownImage) return { error: "That image can't be attached." }
 
   const { error } = await supabase.from("posts").insert({
     author_id: userId,
     body: text,
     title: title?.trim() || null,
+    image_path: imagePath ?? null,
   })
   if (error) return { error: "Couldn't publish your post. Try again." }
 

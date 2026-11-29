@@ -40,7 +40,8 @@ import {
   SheetTrigger,
 } from "@/components/ui/sheet"
 import { signOut } from "@/lib/actions/auth"
-import { categories, currentUser, siteName } from "@/lib/data"
+import { useCurrentUser } from "@/components/current-user"
+import { categories, siteName } from "@/lib/data"
 
 function SearchBox({ className }: { className?: string }) {
   return (
@@ -54,6 +55,8 @@ function SearchBox({ className }: { className?: string }) {
 }
 
 export function SiteHeader() {
+  const me = useCurrentUser()
+  const displayName = me?.name ?? "Guest"
   return (
     <header className="sticky top-0 z-40 border-b bg-background/85 backdrop-blur supports-backdrop-filter:bg-background/70">
       <div className="mx-auto flex h-16 max-w-7xl items-center gap-3 px-4">
@@ -137,15 +140,15 @@ export function SiteHeader() {
           <DropdownMenu>
             <DropdownMenuTrigger asChild>
               <button className="rounded-full outline-none focus-visible:ring-2 focus-visible:ring-ring" aria-label="Account menu">
-                <UserAvatar name={currentUser.name} src={currentUser.avatar} className="size-9" />
+                <UserAvatar name={displayName} src={me?.avatar} className="size-9" />
               </button>
             </DropdownMenuTrigger>
             <DropdownMenuContent align="end" className="w-60">
               <DropdownMenuLabel className="flex items-center gap-3 py-2">
-                <UserAvatar name={currentUser.name} src={currentUser.avatar} />
+                <UserAvatar name={displayName} src={me?.avatar} />
                 <div className="min-w-0">
-                  <p className="truncate text-sm font-semibold text-foreground">{currentUser.name}</p>
-                  <p className="truncate text-xs font-normal text-muted-foreground">{currentUser.role}</p>
+                  <p className="truncate text-sm font-semibold text-foreground">{displayName}</p>
+                  <p className="truncate text-xs font-normal text-muted-foreground">{me?.title ?? ""}</p>
                 </div>
               </DropdownMenuLabel>
               <DropdownMenuSeparator />

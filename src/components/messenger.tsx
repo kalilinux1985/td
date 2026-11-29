@@ -1,122 +1,130 @@
 "use client"
 
-import { useSearchParams } from "next/navigation"
-import { useEffect, useRef, useState } from "react"
-import {
-  Archive,
-  ArrowLeft,
-  Check,
-  CheckCheck,
-  EllipsisVertical,
-  MicOff,
-  Paperclip,
-  Phone,
-  Search,
-  Send,
-  Smile,
-  SquarePen,
-  Trash2,
-  UserCheck,
-  Video,
-} from "lucide-react"
+import Link from "next/link"
+import { useRouter } from "next/navigation"
+import { useEffect, useOptimistic, useRef, useState, useTransition } from "react"
+import { Check, ArrowLeft, Paperclip, Search, Send, Smile, SquarePen } from "lucide-react"
+import { toast } from "sonner"
 
 import { AvatarStack, UserAvatar } from "@/components/user-avatar"
 import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
 import { Card } from "@/components/ui/card"
-import {
-  Dialog,
-  DialogContent,
-  DialogFooter,
-  DialogHeader,
-  DialogTitle,
-  DialogTrigger,
-} from "@/components/ui/dialog"
-import {
-  DropdownMenu,
-  DropdownMenuContent,
-  DropdownMenuItem,
-  DropdownMenuSeparator,
-  DropdownMenuTrigger,
-} from "@/components/ui/dropdown-menu"
+import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle, DialogTrigger } from "@/components/ui/dialog"
 import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
 import { Textarea } from "@/components/ui/textarea"
-import { conversations as initial, type Conversation } from "@/lib/data"
+import { markConversationRead, sendMessage, startConversation } from "@/lib/actions/messaging"
+import type { ChatMessage, Conversation } from "@/lib/data"
 import { cn } from "@/lib/utils"
 
 function ConversationAvatar({ c, className }: { c: Conversation; className?: string }) {
   return c.avatars.length > 1 ? (
     <AvatarStack srcs={c.avatars.slice(0, 2)} size="size-8" />
   ) : (
-    <UserAvatar name={c.name} src={c.avatars[0]} online={c.online} className={className} />
+    <UserAvatar name={c.name} src={c.avatars[0]} className={className} />
   )
 }
 
 function NewMessageDialog() {
+  const router = useRouter()
+  const [open, setOpen] = useState(false)
+  const [pending, startTransition] = useTransition()
+
+  const submit = (formData: FormData) => {
+    const username = String(formData.get("username") ?? "")
+    const body = String(formData.get("body") ?? "")
+    startTransition(async () => {
+      const result = await startConversation(username, body)
+      if (result.error || !result.id) {
+        toast.error(result.error ?? "Couldn't start the chat.")
+        return
+      }
+      setOpen(false)
+      router.push(`/messaging?chat=${result.id}`)
+    })
+  }
+
   return (
-    <Dialog>
+    <Dialog open={open} onOpenChange={setOpen}>
       <DialogTrigger asChild>
         <Button variant="ghost" size="icon" aria-label="New message">
           <SquarePen />
         </Button>
       </DialogTrigger>
       <DialogContent>
-        <DialogHeader>
-          <DialogTitle>New message</DialogTitle>
-        </DialogHeader>
-        <div className="space-y-3">
-          <div className="space-y-1.5">
-            <Label htmlFor="to">To</Label>
-            <Input id="to" placeholder="Type a name or multiple names" />
+        <form action={submit}>
+          <DialogHeader>
+            <DialogTitle>New message</DialogTitle>
+          </DialogHeader>
+          <div className="my-4 space-y-3">
+            <div className="space-y-1.5">
+              <Label htmlFor="to">To (username)</Label>
+              <Input id="to" name="username" placeholder="e.g. samlanson" required />
+            </div>
+            <div className="space-y-1.5">
+              <Label htmlFor="first-message">Message</Label>
+              <Textarea id="first-message" name="body" rows={4} placeholder="Type a message" required />
+            </div>
           </div>
-          <Textarea rows={4} placeholder="Type a message" aria-label="Message" />
-        </div>
-        <DialogFooter>
-          <Button>
-            <Send /> Send
-          </Button>
-        </DialogFooter>
+          <DialogFooter>
+            <Button type="submit" disabled={pending}>
+              <Send /> Send
+            </Button>
+          </DialogFooter>
+        </form>
       </DialogContent>
     </Dialog>
   )
 }
 
-export function Messenger({ initialId }: { initialId?: string }) {
-  const [threads, setThreads] = useState(initial)
-  const [activeId, setActiveId] = useState(
-    initial.some((c) => c.id === initialId) ? initialId! : initial[0].id
-  )
-  const [showThread, setShowThread] = useState(Boolean(initialId))
+type MessengerProps = {
+  threads: Conversation[]
+  activeId?: string
+  messages: ChatMessage[]
+}
+
+export function Messenger({ threads, activeId, messages }: MessengerProps) {
+  const router = useRouter()
   const [query, setQuery] = useState("")
   const [draft, setDraft] = useState("")
+  const [showThread, setShowThread] = useState(Boolean(activeId))
+  const [optimistic, addOptimistic] = useOptimistic(messages, (list, message: ChatMessage) => [...list, message])
+  const [, startTransition] = useTransition()
   const bottomRef = useRef<HTMLDivElement>(null)
 
-  const active = threads.find((c) => c.id === activeId) ?? threads[0]
+  const active = threads.find((c) => c.id === activeId)
   const visible = threads.filter((c) => c.name.toLowerCase().includes(query.trim().toLowerCase()))
+
+  // Mark the open chat as read when it opens.
+  const activeKey = active?.id
+  useEffect(() => {
+    if (activeKey) void markConversationRead(activeKey)
+  }, [activeKey])
+
+  // Pick up messages from the other person. Realtime isn't wired up yet, so this polls.
+  useEffect(() => {
+    const timer = window.setInterval(() => router.refresh(), 15000)
+    return () => window.clearInterval(timer)
+  }, [router])
 
   useEffect(() => {
     bottomRef.current?.scrollIntoView({ block: "end" })
-  }, [activeId, active.messages.length])
+  }, [activeId, optimistic.length])
 
   const send = (e: React.FormEvent) => {
     e.preventDefault()
     const text = draft.trim()
-    if (!text) return
-    const time = new Date().toLocaleTimeString([], { hour: "numeric", minute: "2-digit" })
-    setThreads((list) =>
-      list.map((c) =>
-        c.id === active.id
-          ? {
-              ...c,
-              preview: `You: ${text}`,
-              time: "Just now",
-              messages: [...c.messages, { id: crypto.randomUUID(), fromMe: true, text, time }],
-            }
-          : c
-      )
-    )
+    if (!text || !active) return
     setDraft("")
+    startTransition(async () => {
+      addOptimistic({ id: crypto.randomUUID(), fromMe: true, text, time: "Sending..." })
+      const result = await sendMessage(active.id, text)
+      if (result.error) {
+        toast.error(result.error)
+        setDraft(text)
+      }
+    })
   }
 
   return (
@@ -145,15 +153,12 @@ export function Messenger({ initialId }: { initialId?: string }) {
         <ul className="min-h-0 flex-1 overflow-y-auto px-2 pb-2">
           {visible.map((c) => (
             <li key={c.id}>
-              <button
-                onClick={() => {
-                  setActiveId(c.id)
-                  setShowThread(true)
-                  setThreads((list) => list.map((t) => (t.id === c.id ? { ...t, unread: false } : t)))
-                }}
+              <Link
+                href={`/messaging?chat=${c.id}`}
+                onClick={() => setShowThread(true)}
                 className={cn(
                   "flex w-full items-center gap-3 rounded-lg px-2 py-2.5 text-left hover:bg-accent",
-                  c.id === active.id && "bg-accent"
+                  c.id === activeId && "bg-accent"
                 )}
               >
                 <ConversationAvatar c={c} />
@@ -162,112 +167,90 @@ export function Messenger({ initialId }: { initialId?: string }) {
                   <p className="truncate text-xs text-muted-foreground">{c.preview}</p>
                 </div>
                 {c.unread ? <span className="size-2 shrink-0 rounded-full bg-primary" aria-label="Unread" /> : null}
-              </button>
+              </Link>
             </li>
           ))}
-          {visible.length === 0 ? <li className="p-4 text-center text-sm text-muted-foreground">No chats found.</li> : null}
+          {visible.length === 0 ? (
+            <li className="p-4 text-center text-sm text-muted-foreground">
+              {threads.length ? "No chats found." : "No chats yet. Start one with the pencil button."}
+            </li>
+          ) : null}
         </ul>
       </div>
 
       {/* Active thread */}
       <div className={cn("flex min-h-0 flex-col", !showThread && "hidden md:flex")}>
-        <div className="flex items-center gap-3 border-b p-3">
-          <Button variant="ghost" size="icon" className="md:hidden" onClick={() => setShowThread(false)} aria-label="Back to chats">
-            <ArrowLeft />
-          </Button>
-          <ConversationAvatar c={active} />
-          <div className="min-w-0 flex-1">
-            <p className="truncate font-semibold">{active.name}</p>
-            <p className={cn("text-xs", active.online ? "text-emerald-400" : "text-muted-foreground")}>{active.status}</p>
-          </div>
-          <Button variant="secondary" size="icon" aria-label="Audio call">
-            <Phone />
-          </Button>
-          <Button variant="secondary" size="icon" aria-label="Video call">
-            <Video />
-          </Button>
-          <DropdownMenu>
-            <DropdownMenuTrigger asChild>
-              <Button variant="ghost" size="icon" aria-label="Chat options">
-                <EllipsisVertical />
+        {active ? (
+          <>
+            <div className="flex items-center gap-3 border-b p-3">
+              <Button variant="ghost" size="icon" className="md:hidden" onClick={() => setShowThread(false)} aria-label="Back to chats">
+                <ArrowLeft />
               </Button>
-            </DropdownMenuTrigger>
-            <DropdownMenuContent align="end">
-              <DropdownMenuItem>
-                <Check /> Mark as read
-              </DropdownMenuItem>
-              <DropdownMenuItem>
-                <MicOff /> Mute conversation
-              </DropdownMenuItem>
-              <DropdownMenuItem>
-                <UserCheck /> View profile
-              </DropdownMenuItem>
-              <DropdownMenuItem>
-                <Archive /> Archive chat
-              </DropdownMenuItem>
-              <DropdownMenuSeparator />
-              <DropdownMenuItem variant="destructive">
-                <Trash2 /> Delete chat
-              </DropdownMenuItem>
-            </DropdownMenuContent>
-          </DropdownMenu>
-        </div>
-
-        <div className="min-h-0 flex-1 space-y-3 overflow-y-auto p-4">
-          <p className="text-center text-xs text-muted-foreground">Jul 16, 2022, 06:15 am</p>
-          {active.messages.map((m) => (
-            <div key={m.id} className={cn("flex items-end gap-2", m.fromMe && "flex-row-reverse")}>
-              {!m.fromMe ? <UserAvatar name={active.name} src={active.avatars[0]} className="size-7" /> : null}
-              <div className={cn("max-w-[75%]", m.fromMe && "text-right")}>
-                <p
-                  className={cn(
-                    "inline-block rounded-2xl px-3.5 py-2 text-left text-sm",
-                    m.fromMe ? "rounded-br-sm bg-primary text-primary-foreground" : "rounded-bl-sm bg-secondary"
-                  )}
-                >
-                  {m.text}
-                </p>
-                {m.time ? (
-                  <p className="mt-1 flex items-center gap-1 text-[11px] text-muted-foreground data-[me=true]:justify-end" data-me={m.fromMe}>
-                    {m.time}
-                    {m.fromMe ? m.read ? <CheckCheck className="size-3 text-primary" /> : <Check className="size-3" /> : null}
-                  </p>
-                ) : null}
+              <ConversationAvatar c={active} />
+              <div className="min-w-0 flex-1">
+                <p className="truncate font-semibold">{active.name}</p>
+                <p className="text-xs text-muted-foreground">{active.status}</p>
               </div>
             </div>
-          ))}
-          <div ref={bottomRef} />
-        </div>
 
-        <form onSubmit={send} className="flex items-end gap-2 border-t p-3">
-          <Textarea
-            value={draft}
-            onChange={(e) => setDraft(e.target.value)}
-            onKeyDown={(e) => {
-              if (e.key === "Enter" && !e.shiftKey) send(e)
-            }}
-            rows={1}
-            placeholder="Type a message"
-            aria-label="Type a message"
-            className="min-h-9 flex-1 resize-none"
-          />
-          <Button type="button" variant="ghost" size="icon" aria-label="Emoji">
-            <Smile />
-          </Button>
-          <Button type="button" variant="ghost" size="icon" aria-label="Attach file">
-            <Paperclip />
-          </Button>
-          <Button type="submit" size="icon" aria-label="Send" disabled={!draft.trim()}>
-            <Send />
-          </Button>
-        </form>
+            <div className="min-h-0 flex-1 space-y-3 overflow-y-auto p-4">
+              {optimistic.length === 0 ? (
+                <p className="text-center text-sm text-muted-foreground">No messages yet. Say hello.</p>
+              ) : null}
+              {optimistic.map((m) => (
+                <div key={m.id} className={cn("flex items-end gap-2", m.fromMe && "flex-row-reverse")}>
+                  {!m.fromMe ? <UserAvatar name={active.name} src={active.avatars[0]} className="size-7" /> : null}
+                  <div className={cn("max-w-[75%]", m.fromMe && "text-right")}>
+                    <p
+                      className={cn(
+                        "inline-block rounded-2xl px-3.5 py-2 text-left text-sm whitespace-pre-wrap",
+                        m.fromMe ? "rounded-br-sm bg-primary text-primary-foreground" : "rounded-bl-sm bg-secondary"
+                      )}
+                    >
+                      {m.text}
+                    </p>
+                    {m.time ? (
+                      <p className="mt-1 flex items-center gap-1 text-[11px] text-muted-foreground data-[me=true]:justify-end" data-me={m.fromMe}>
+                        {m.time}
+                        {m.fromMe ? <Check className="size-3" /> : null}
+                      </p>
+                    ) : null}
+                  </div>
+                </div>
+              ))}
+              <div ref={bottomRef} />
+            </div>
+
+            <form onSubmit={send} className="flex items-end gap-2 border-t p-3">
+              <Textarea
+                value={draft}
+                onChange={(e) => setDraft(e.target.value)}
+                onKeyDown={(e) => {
+                  if (e.key === "Enter" && !e.shiftKey) send(e)
+                }}
+                rows={1}
+                maxLength={2000}
+                placeholder="Type a message"
+                aria-label="Type a message"
+                className="min-h-9 flex-1 resize-none"
+              />
+              <Button type="button" variant="ghost" size="icon" aria-label="Emoji" disabled>
+                <Smile />
+              </Button>
+              <Button type="button" variant="ghost" size="icon" aria-label="Attach file" disabled>
+                <Paperclip />
+              </Button>
+              <Button type="submit" size="icon" aria-label="Send" disabled={!draft.trim()}>
+                <Send />
+              </Button>
+            </form>
+          </>
+        ) : (
+          <div className="flex flex-1 items-center justify-center p-6 text-sm text-muted-foreground">
+            Pick a chat, or start a new one.
+          </div>
+        )}
       </div>
     </Card>
   )
-}
-
-/** Opens the thread named in `?chat=`; remounts when it changes so drawer links switch threads. */
-export function MessengerFromParams() {
-  const chat = useSearchParams().get("chat") ?? undefined
-  return <Messenger key={chat ?? "default"} initialId={chat} />
 }
